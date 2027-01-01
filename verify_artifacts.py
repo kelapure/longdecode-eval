@@ -5,8 +5,8 @@ verify_artifacts.py
 Offline verification script for the Long Decode Benchmark.
 
 Allows any engineer from OpenAI, Anthropic, Google, or the open-source community
-to independently reproduce the exact benchmark scorecard from the raw model outputs
-saved on disk without needing API keys or making network calls.
+to independently reproduce the scorecard metrics, except turns, tokens and cost, from
+the raw model outputs saved on disk without needing API keys or making network calls.
 
 Usage:
     python3 verify_artifacts.py [--run-dir ./new_run]
@@ -28,7 +28,7 @@ def audit_run(run_dir: Path):
 
     models = [
         ("OpenAI GPT-6 Astra (128K Harness)", run_dir / "raw_output_128k_harness_openai_gpt-6_astra.txt"),
-        ("Anthropic Claude Fable (64K-per-turn Harness)", run_dir / "raw_output_128k_harness_anthropic_claude_fable.txt"),
+        ("Anthropic Claude Sonnet 5.5 (64K-per-turn Harness)", run_dir / "raw_output_128k_harness_anthropic_claude_sonnet_5.5.txt"),
         ("Gemini 4 Argon (1M Native Long Decode)", run_dir / "raw_output_native_1m_long_decode_gemini_4_argon.txt"),
     ]
 

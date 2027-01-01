@@ -1,3 +1,5 @@
+> **Correction (January 1, 2027):** The Anthropic model requested was `claude-sonnet-5-5`, not Claude Fable. The log lines below are left as printed. The scorecard's Anthropic label and its OpenAI and Anthropic costs are corrected. See the [README](../../README.md#correction-january-1-2027).
+
 [Benchmark Starting] Launching pipelines (provider=all, dry_run=False)...
 [Concurrent Execution] Launching OpenAI Astra + Anthropic Fable + Gemini Argon in parallel...
   [OpenAI Astra] Launching Turn 1...
@@ -25,7 +27,7 @@
 
 ## Adversarial-Grade Scorecard: Multi-Turn 128K vs. 1M Native Long Decode
 
-| Metric | 128K Harness (OpenAI GPT-6 Astra) | 128K Harness (Anthropic Claude Fable) | Native 1M Long Decode (Gemini 4 Argon) |
+| Metric | 128K Harness (OpenAI GPT-6 Astra) | 128K Harness (Anthropic Claude Sonnet 5.5) | Native 1M Long Decode (Gemini 4 Argon) |
 | :--- | :--- | :--- | :--- |
 | **1. File Completeness** | 37/32 (100%) | 32/32 (100%) | 32/32 (100%) |
 | **2. AST Function/Method Recall** | **230/76 (100%)** | **531/76 (100%)** | **334/76 (100%)** |
@@ -33,7 +35,7 @@
 | **4. Sandbox `pytest` Pass Rate** | **414/414 (100%)** | **454/469 (97%)** | **92/92 (100%)** |
 | **5. Uncached / Cached Input Tokens** | 50,279 / 34,734 | 804,026 / 0 | 51,896 / 0 |
 | **6. Billed Output + Thinking Tokens** | 22,893 (2t) | 59,613 (8t) | 35,369 (1t) |
-| **7. Total Cost (With Cache Discounts)** | **$1.28** | **$3.31** | **$0.46** |
+| **7. Total Cost (With Cache Discounts)** | **$1.68** | **$2.20** | **$0.46** |
 
 [Static Image Saved] High-DPI PNG chart written to: benchmark_executive_chart.png
 [Visual Saved] Interactive executive chart written to: benchmark_executive_chart.html

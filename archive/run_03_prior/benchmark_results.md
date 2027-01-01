@@ -1,7 +1,7 @@
 
 ## Adversarial-Grade Scorecard: Multi-Turn 128K vs. 1M Native Long Decode
 
-| Metric | 128K Harness (OpenAI GPT-6 Astra) | 128K Harness (Anthropic Claude Fable) | Native 1M Long Decode (Gemini 4 Argon) |
+| Metric | 128K Harness (OpenAI GPT-6 Astra) | 128K Harness (Anthropic Claude Sonnet 5.5) | Native 1M Long Decode (Gemini 4 Argon) |
 | :--- | :--- | :--- | :--- |
 | **1. File Completeness** | 4/4 (100%) | 4/4 (100%) | 4/4 (100%) |
 | **2. AST Function/Method Recall** | **5/6 (83%)** | **7/6 (100%)** | **7/6 (100%)** |

@@ -9,7 +9,7 @@ This directory contains outputs from a **dry run** of `eval_long_decode_v2.py --
    - Anthropic: 285,000 uncached / 490,000 cached input tokens
    - Gemini: 250,000 uncached / 0 cached input tokens
 
-   These are hardcoded values from the dry-run mode in `eval_long_decode_v2.py` (lines 368-370):
+   These are hardcoded values from the dry-run mode in `eval_long_decode_v2.py` (lines 399-401):
    ```python
    telemetry.uncached_input_tokens = 250_000 + 45_000
    telemetry.cached_input_tokens = 580_000
@@ -27,6 +27,8 @@ This directory contains outputs from a **dry run** of `eval_long_decode_v2.py --
 
 This directory is kept for completeness and transparency. It shows the intermediate step before the actual 22-module benchmark run in `new_run/`.
 
+According to the local logs, an earlier live run wrote to this directory first. The dry run then overwrote its scorecard, chart and raw outputs, and its console log is not in this repository.
+
 ## Do Not Use for Analysis
 
-The metrics in this directory are placeholder values. Use `new_run/` for the actual benchmark results.
+The metrics in this directory are placeholder values, and the model labels name what the harness was set to request. No model produced these outputs. Use `new_run/` for the actual benchmark results.

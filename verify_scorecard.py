@@ -5,9 +5,9 @@ verify_scorecard.py
 No-API-key verification script that recomputes the benchmark scorecard
 from committed raw model outputs.
 
-This script allows independent verification of all published metrics without
-needing API keys or network access. It derives every figure directly from the
-raw text files in new_run/.
+This script allows independent verification of the published file, function, recall,
+placeholder, pytest and volume metrics without API keys or network access. Turns,
+token counts and costs come from the run log and cannot be recomputed here.
 
 Usage:
     python3 verify_scorecard.py [--run-dir ./new_run]
@@ -268,8 +268,8 @@ def print_verification_report(run_dir: Path) -> list[ModelMetrics]:
             True,
         ),
         (
-            "Anthropic Claude Fable (64K-per-turn Harness)",
-            "raw_output_128k_harness_anthropic_claude_fable.txt",
+            "Anthropic Claude Sonnet 5.5 (64K-per-turn Harness)",
+            "raw_output_128k_harness_anthropic_claude_sonnet_5.5.txt",
             False,
         ),
         (
