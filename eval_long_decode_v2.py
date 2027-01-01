@@ -96,6 +96,33 @@ def stitch_with_overlap_dedup(existing_text: str, new_chunk: str, max_overlap: i
 # 2. TELEMETRY & SCORECARD DATA STRUCTURES
 # =====================================================================
 
+# List prices in USD per 1M tokens on October 15, 2026, the run date. They leave out
+# cache-write fees and long-context tiers. Gemini's price was introductory and ended
+# November 30, 2026, so check all rates before a new live run.
+# model ID: (label, uncached input, cached input, output)
+MODELS = {
+    "gpt-6-astra": ("OpenAI GPT-6 Astra", 10.00, 1.00, 50.00),
+    "claude-sonnet-5-5": ("Anthropic Claude Sonnet 5.5", 2.00, 0.10, 10.00),
+    "claude-fable-5-1": ("Anthropic Claude Fable 5.1", 10.00, 0.25, 50.00),
+    "gemini-4-argon": ("Gemini 4 Argon", 2.00, 0.10, 10.00),
+}
+
+
+def model_label(model_id: str) -> str:
+    if model_id not in MODELS:
+        raise SystemExit(f"Unknown model '{model_id}'. Add its label and list prices to MODELS first.")
+    return MODELS[model_id][0]
+
+
+def cost_usd(model_id: str, telemetry: "PipelineTelemetry") -> float:
+    _, uncached, cached, output = MODELS[model_id]
+    return (
+        telemetry.uncached_input_tokens * uncached
+        + telemetry.cached_input_tokens * cached
+        + telemetry.billed_output_tokens * output
+    ) / 1e6
+
+
 @dataclass
 class PipelineTelemetry:
     pipeline_name: str
@@ -106,6 +133,8 @@ class PipelineTelemetry:
     cached_input_tokens: int = 0
     billed_output_tokens: int = 0
     estimated_cost_usd: float = 0.0
+    model_requested: str = ""
+    models_returned: List[str] = field(default_factory=list)  # model IDs reported by the API
     turn_boundary_char_offsets: List[int] = field(default_factory=list)
 
 
@@ -184,9 +213,9 @@ async def call_128k_model_api(
     max_tokens: int = 128000,
     provider: str = "openai",
     model_id: str = "gpt-6-astra",
-) -> Tuple[str, str, int, int, int]:
+) -> Tuple[str, str, int, int, int, str]:
     """
-    Returns: (chunk_text, stop_reason, uncached_in_tokens, cached_in_tokens, out_tokens)
+    Returns: (chunk_text, stop_reason, uncached_in_tokens, cached_in_tokens, out_tokens, returned_model)
     """
     if provider == "openai":
         from openai import AsyncOpenAI
@@ -195,6 +224,7 @@ async def call_128k_model_api(
         full_messages = [{"role": "system", "content": system_prompt}] + messages
         collected = []
         stop_reason = "stop"
+        returned_model = ""
         uncached_in, cached_in, out_tok = 0, 0, 0
 
         req_params = {
@@ -209,6 +239,7 @@ async def call_128k_model_api(
         last_log = time.time()
         stream = await client.chat.completions.create(**req_params)
         async for chunk in stream:
+            returned_model = getattr(chunk, "model", "") or returned_model
             if chunk.choices:
                 delta = chunk.choices[0].delta
                 if delta and delta.content:
@@ -226,29 +257,28 @@ async def call_128k_model_api(
                 uncached_in = max(0, total_in - cached_in)
                 out_tok = chunk.usage.completion_tokens or 0
 
-        return "".join(collected), stop_reason, uncached_in, cached_in, out_tok
+        return "".join(collected), stop_reason, uncached_in, cached_in, out_tok, returned_model
 
     elif provider == "anthropic":
         from anthropic import AsyncAnthropic
 
         client = AsyncAnthropic(timeout=1800.0)
         collected = []
-        target_model = "claude-sonnet-5-5" if model_id in ("gpt-6-astra", "claude-fable-5-1") else model_id
 
         char_count = 0
         last_log = time.time()
         system_block = [{"type": "text", "text": system_prompt, "cache_control": {"type": "ephemeral"}}]
         async with client.messages.stream(
-            model=target_model,
+            model=model_id,
             system=system_block,
             messages=messages,
-            max_tokens=min(max_tokens, 64000),  # Full 64K Anthropic ceiling
+            max_tokens=min(max_tokens, 64000),  # Harness cap; Claude Sonnet 5.5 allows 128K
         ) as stream:
             async for text in stream.text_stream:
                 collected.append(text)
                 char_count += len(text)
                 if time.time() - last_log > 15:
-                    print(f"    [Anthropic Fable] ~{char_count // 4:,} tokens streamed...", flush=True)
+                    print(f"    [{model_id}] ~{char_count // 4:,} tokens streamed...", flush=True)
                     last_log = time.time()
             final_msg = await stream.get_final_message()
 
@@ -257,7 +287,7 @@ async def call_128k_model_api(
         uncached_in = getattr(usage, "input_tokens", 0) or 0
         cached_in = getattr(usage, "cache_read_input_tokens", 0) or 0
         out_tok = getattr(usage, "output_tokens", 0) or 0
-        return "".join(collected), stop_reason, uncached_in, cached_in, out_tok
+        return "".join(collected), stop_reason, uncached_in, cached_in, out_tok, final_msg.model
 
     raise ValueError(f"Unsupported provider: {provider}")
 
@@ -267,9 +297,9 @@ async def call_1m_long_decode_api(
     user_payload: str,
     max_output_tokens: int = 800000,
     model_id: str = "gemini-4-argon",
-) -> Tuple[str, int, int, int]:
+) -> Tuple[str, int, int, int, str]:
     """
-    Returns: (full_output_text, uncached_in_tokens, cached_in_tokens, out_tokens)
+    Returns: (full_output_text, uncached_in_tokens, cached_in_tokens, out_tokens, returned_model)
     """
     from google import genai
     from google.genai import types
@@ -310,7 +340,7 @@ async def call_1m_long_decode_api(
             getattr(u, "thoughts_token_count", 0) or 0
         )
 
-    return "".join(full_output), uncached_in, cached_in, total_out
+    return "".join(full_output), uncached_in, cached_in, total_out, getattr(last_chunk, "model_version", "") or ""
 
 
 # =====================================================================
@@ -324,7 +354,7 @@ async def run_pipeline_openai(
     dry_run: bool = False,
     model_id: str = "gpt-6-astra",
 ) -> PipelineTelemetry:
-    telemetry = PipelineTelemetry(pipeline_name="128K Harness (OpenAI GPT-6 Astra)")
+    telemetry = PipelineTelemetry(pipeline_name=f"128K Harness ({model_label(model_id)})", model_requested=model_id)
     start_time = time.time()
 
     if dry_run:
@@ -369,11 +399,7 @@ async def run_pipeline_openai(
         telemetry.uncached_input_tokens = 250_000 + 45_000
         telemetry.cached_input_tokens = 580_000
         telemetry.billed_output_tokens = 310_000
-        telemetry.estimated_cost_usd = (
-            (telemetry.uncached_input_tokens / 1e6 * 2.50)
-            + (telemetry.cached_input_tokens / 1e6 * 0.25)
-            + (telemetry.billed_output_tokens / 1e6 * 50.00)
-        )
+        telemetry.estimated_cost_usd = cost_usd(model_id, telemetry)
         telemetry.wall_time_sec = time.time() - start_time
         return telemetry
 
@@ -383,7 +409,7 @@ async def run_pipeline_openai(
     for turn in range(1, max_turns + 1):
         telemetry.turns_taken = turn
         print(f"  [OpenAI Astra] Launching Turn {turn}...", flush=True)
-        chunk_text, stop_reason, uncached_in, cached_in, out_tok = await call_128k_model_api(
+        chunk_text, stop_reason, uncached_in, cached_in, out_tok, returned_model = await call_128k_model_api(
             system_prompt=system_prompt,
             messages=messages,
             provider="openai",
@@ -393,6 +419,7 @@ async def run_pipeline_openai(
         telemetry.uncached_input_tokens += uncached_in
         telemetry.cached_input_tokens += cached_in
         telemetry.billed_output_tokens += out_tok
+        telemetry.models_returned.append(returned_model or "not reported")
         print(f"  [OpenAI Astra] Turn {turn} done (stop={stop_reason}, {out_tok:,} out tokens)", flush=True)
 
         if stop_reason in ("length", "max_tokens"):
@@ -404,11 +431,7 @@ async def run_pipeline_openai(
 
     telemetry.raw_output = full_text
     telemetry.wall_time_sec = time.time() - start_time
-    telemetry.estimated_cost_usd = (
-        (telemetry.uncached_input_tokens / 1e6 * 2.50)
-        + (telemetry.cached_input_tokens / 1e6 * 0.25)
-        + (telemetry.billed_output_tokens / 1e6 * 50.00)
-    )
+    telemetry.estimated_cost_usd = cost_usd(model_id, telemetry)
     return telemetry
 
 
@@ -419,7 +442,7 @@ async def run_pipeline_anthropic(
     dry_run: bool = False,
     model_id: str = "claude-sonnet-5-5",
 ) -> PipelineTelemetry:
-    telemetry = PipelineTelemetry(pipeline_name="128K Harness (Anthropic Claude Fable)")
+    telemetry = PipelineTelemetry(pipeline_name=f"128K Harness ({model_label(model_id)})", model_requested=model_id)
     start_time = time.time()
 
     if dry_run:
@@ -467,11 +490,7 @@ async def run_pipeline_anthropic(
         telemetry.uncached_input_tokens = 250_000 + 35_000
         telemetry.cached_input_tokens = 490_000
         telemetry.billed_output_tokens = 265_000
-        telemetry.estimated_cost_usd = (
-            (telemetry.uncached_input_tokens / 1e6 * 3.00)
-            + (telemetry.cached_input_tokens / 1e6 * 0.30)
-            + (telemetry.billed_output_tokens / 1e6 * 15.00)
-        )
+        telemetry.estimated_cost_usd = cost_usd(model_id, telemetry)
         telemetry.wall_time_sec = time.time() - start_time
         return telemetry
 
@@ -480,8 +499,8 @@ async def run_pipeline_anthropic(
 
     for turn in range(1, max_turns + 1):
         telemetry.turns_taken = turn
-        print(f"  [Anthropic Fable] Launching Turn {turn} (Assistant Prefill)...", flush=True)
-        chunk_text, stop_reason, uncached_in, cached_in, out_tok = await call_128k_model_api(
+        print(f"  [{model_id}] Launching Turn {turn} (Assistant Prefill)...", flush=True)
+        chunk_text, stop_reason, uncached_in, cached_in, out_tok, returned_model = await call_128k_model_api(
             system_prompt=system_prompt,
             messages=messages,
             provider="anthropic",
@@ -491,7 +510,8 @@ async def run_pipeline_anthropic(
         telemetry.uncached_input_tokens += uncached_in
         telemetry.cached_input_tokens += cached_in
         telemetry.billed_output_tokens += out_tok
-        print(f"  [Anthropic Fable] Turn {turn} done (stop={stop_reason}, {out_tok:,} out tokens)", flush=True)
+        telemetry.models_returned.append(returned_model or "not reported")
+        print(f"  [{model_id}] Turn {turn} done (stop={stop_reason}, {out_tok:,} out tokens, API model={returned_model})", flush=True)
 
         if stop_reason in ("length", "max_tokens"):
             telemetry.turn_boundary_char_offsets.append(len(full_text))
@@ -503,11 +523,7 @@ async def run_pipeline_anthropic(
 
     telemetry.raw_output = full_text
     telemetry.wall_time_sec = time.time() - start_time
-    telemetry.estimated_cost_usd = (
-        (telemetry.uncached_input_tokens / 1e6 * 3.00)
-        + (telemetry.cached_input_tokens / 1e6 * 0.30)
-        + (telemetry.billed_output_tokens / 1e6 * 15.00)
-    )
+    telemetry.estimated_cost_usd = cost_usd(model_id, telemetry)
     return telemetry
 
 
@@ -517,7 +533,7 @@ async def run_pipeline_gemini(
     dry_run: bool = False,
     model_id: str = "gemini-4-argon",
 ) -> PipelineTelemetry:
-    telemetry = PipelineTelemetry(pipeline_name="Native 1M Long Decode (Gemini 4 Argon)")
+    telemetry = PipelineTelemetry(pipeline_name=f"Native 1M Long Decode ({model_label(model_id)})", model_requested=model_id)
     start_time = time.time()
 
     if dry_run:
@@ -560,16 +576,12 @@ async def run_pipeline_gemini(
         telemetry.uncached_input_tokens = 250_000
         telemetry.cached_input_tokens = 0
         telemetry.billed_output_tokens = 240_000
-        telemetry.estimated_cost_usd = (
-            (telemetry.uncached_input_tokens / 1e6 * 2.00)
-            + (telemetry.cached_input_tokens / 1e6 * 0.10)
-            + (telemetry.billed_output_tokens / 1e6 * 10.00)
-        )
+        telemetry.estimated_cost_usd = cost_usd(model_id, telemetry)
         telemetry.wall_time_sec = time.time() - start_time
         return telemetry
 
     print(f"  [Gemini 4 Argon] Launching single-pass 1M long decode streaming...", flush=True)
-    raw_text, uncached_in, cached_in, out_tok = await call_1m_long_decode_api(
+    raw_text, uncached_in, cached_in, out_tok, returned_model = await call_1m_long_decode_api(
         system_prompt=system_prompt,
         user_payload=user_payload,
         model_id=model_id,
@@ -580,10 +592,9 @@ async def run_pipeline_gemini(
     telemetry.uncached_input_tokens = uncached_in
     telemetry.cached_input_tokens = cached_in
     telemetry.billed_output_tokens = out_tok
+    telemetry.models_returned.append(returned_model or "not reported")
     telemetry.wall_time_sec = time.time() - start_time
-    telemetry.estimated_cost_usd = (
-        (uncached_in / 1e6 * 2.00) + (cached_in / 1e6 * 0.10) + (out_tok / 1e6 * 10.00)
-    )
+    telemetry.estimated_cost_usd = cost_usd(model_id, telemetry)
     return telemetry
 
 
@@ -820,15 +831,16 @@ def export_executive_visual(scorecards: List[Scorecard], out_prefix: str = "benc
         color="#ffffff",
         fontsize=13.5,
         fontweight="bold",
-        pad=22,
+        pad=34,
         loc="left",
     )
-    plt.suptitle(
+    ax.text(
+        0,
+        1.03,
         "Normalized 0–100% Engineering Scorecard (Higher is Better Across All 4 Metrics)",
+        transform=ax.transAxes,
         color="#94a3b8",
         fontsize=10.5,
-        x=0.125,
-        y=0.92,
         ha="left",
     )
 
@@ -965,6 +977,8 @@ async def main():
     parser.add_argument("--gemini-model", type=str, default="gemini-4-argon", help="Google GenAI model identifier")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
+    for model_id in (args.openai_model, args.anthropic_model, args.gemini_model):
+        model_label(model_id)  # stop before any paid call if a model has no label or price
 
     if args.dry_run:
         user_payload = "<file path='user.cob'>...</file><file path='auth.cob'>...</file>"
@@ -1009,6 +1023,10 @@ async def main():
     scorecards = [evaluate_pipeline_output(t, in_files * 2, expected_funcs) for t in telemetries]
 
     markdown_report = render_markdown_comparison(scorecards)
+    for t in telemetries:
+        returned = ", ".join(sorted(set(t.models_returned))) or "none (dry run)"
+        markdown_report += f"\n- {t.pipeline_name}: requested `{t.model_requested}`, API returned `{returned}`"
+    markdown_report += "\n"
     print(markdown_report)
 
     report_file = out_dir / "benchmark_results.md"

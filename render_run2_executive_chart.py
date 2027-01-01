@@ -27,8 +27,8 @@ def render_perfect_run2_chart(out_png: str = "archive/run_02_massive/benchmark_e
     # Data corresponding to the top-to-bottom order:
     # [Pytest Pass Rate, Cost Efficiency, Zero-Stub, Completeness]
     scores_gemini = [100.0, 100.0, 100.0, 100.0]
-    scores_openai = [100.0, 35.8, 100.0, 100.0]
-    scores_anthropic = [96.8, 13.8, 100.0, 100.0]
+    scores_openai = [100.0, 27.2, 100.0, 100.0]
+    scores_anthropic = [96.8, 20.8, 100.0, 100.0]
 
     # Precise, clean annotations for each row
     labels_gemini = [
@@ -39,13 +39,13 @@ def render_perfect_run2_chart(out_png: str = "archive/run_02_massive/benchmark_e
     ]
     labels_openai = [
         "100.0%  (414/414 passed)",
-        "35.8%  ($1.28 • 2 turns)",
+        "27.2%  ($1.68 • 2 turns)",
         "100.0%  (0 stubs)",
         "100.0%  (37/32 files)",
     ]
     labels_anthropic = [
-        "96.8%  (15 failed tests • context drift)",
-        "13.8%  ($3.31 • 8 turns • 804K input tax)",
+        "96.8%  (454/469 passed)",
+        "20.8%  ($2.20 • 8 turns • 804K input tokens)",
         "100.0%  (0 stubs)",
         "100.0%  (32/32 files)",
     ]
@@ -86,7 +86,7 @@ def render_perfect_run2_chart(out_png: str = "archive/run_02_massive/benchmark_e
     bars_oai = ax.barh(y + offsets[1], scores_openai, bar_height * 0.85,
                        color=c_openai, edgecolor="none", label="OpenAI GPT-6 Astra (128K Harness)")
     bars_ant = ax.barh(y + offsets[2], scores_anthropic, bar_height * 0.85,
-                       color=c_anthropic, edgecolor="none", label="Anthropic Claude Fable (128K Harness)")
+                       color=c_anthropic, edgecolor="none", label="Anthropic Claude Sonnet 5.5 (128K Harness)")
 
     # Direct bar labels with guaranteed breathing room
     for i in range(len(categories)):

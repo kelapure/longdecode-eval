@@ -4,13 +4,18 @@
 
 From the benchmark: [github.com/kelapure/longdecode-eval](https://github.com/kelapure/longdecode-eval)
 
+> **Correction (January 1, 2027):**
+> - The Anthropic runs requested `claude-sonnet-5-5`. Earlier versions of this repository labelled them Claude Fable.
+> - The raw outputs of Run 2 and the preliminary 9-turn Run 3 are not in this repository, so the examples and causes given in Failure Zones 1 to 3 cannot be checked from it. Run 2's totals are in its [results log](./archive/run_02_massive/benchmark_results.md).
+> - The final Run 3 output is committed. Its 3-turn Anthropic run has no syntax errors and passes 990 of 990 tests.
+
 ---
 
 ## Executive Overview
 
 In standard LLM benchmarking, models are evaluated on single prompts where all output fits within a single generation turn. In real-world enterprise modernization, generating production-grade services, DTOs, and comprehensive unit tests easily requires **50,000 to 100,000+ output tokens**.
 
-Because providers enforce strict per-turn completion ceilings (8,192 to 64,000 tokens on Anthropic; 16,384 to 128,000 on OpenAI), developer tools rely on **multi-turn continuation harnesses**:
+Because output per turn is capped (in this harness, 8,192 to 64,000 tokens on Anthropic, although Claude Sonnet 5.5 allows 128,000; 16,384 to 128,000 on OpenAI), developer tools rely on **multi-turn continuation harnesses**:
 1. Detecting `finish_reason == "length"` or `"max_tokens"`.
 2. Appending prior outputs back into prompt context.
 3. Prompting the model to *"continue from the exact character where you stopped"*.
@@ -102,15 +107,15 @@ Gemini 4 Argon did not avoid these defects because of better Python heuristicsâ€
 | **Seam Boundaries** | 8 to 9 points of severed text and regex restitching | **Zero seam boundaries** (1 single continuous stream) |
 | **Attention State** | Reset on every turn; relies on re-reading prior text from the prompt | Global attention memory stays continuously bound from Token 1 to Token 93,475 |
 | **Cross-Module Linkage** | Suffers signature amnesia after 3â€“4 turns | Token 90,000 has direct, uncompressed attention access to the exact AST nodes created at Token 500 |
-| **Prompt Re-Feeding Cost** | **Quadratic:** Prior turns re-fed on every continuation ($3.56 total) | **Linear:** Input context is read and billed exactly once ($1.31 total) |
+| **Prompt Re-Feeding Cost** | **Quadratic:** Prior turns re-fed on every continuation ($2.37 total) | **Linear:** Input context is read and billed exactly once ($1.31 total) |
 
 ---
 
 ## How to Audit This Independently
 
-Every raw output stream containing these exact turn boundaries and error clusters is committed in [`new_run/`](./new_run/) and [`archive/`](./archive/).
+The raw outputs of the final Run 3 are committed in [`new_run/`](./new_run/). Those of Run 2 and the preliminary Run 3 are not, so the findings above cannot be reproduced from this repository.
 
-You can verify these findings offline without API keys:
+You can check the final Run 3 outputs offline without API keys:
 
 ```bash
 git clone https://github.com/kelapure/longdecode-eval.git

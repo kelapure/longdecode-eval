@@ -19,7 +19,7 @@
   <canvas id="execChart" height="150"></canvas>
   <div class="footer">
     <span><strong>128K Harness (OpenAI GPT-6 Astra):</strong> 3 turns | $16.38 total cost</span>
-    <span><strong>128K Harness (Anthropic Claude Fable):</strong> 2 turns | $4.98 total cost</span>
+    <span><strong>128K Harness (Anthropic Claude Sonnet 5.5):</strong> 2 turns | $4.98 total cost</span>
     <span><strong>Native 1M Long Decode (Gemini 4 Argon):</strong> 1 turns | $2.90 total cost</span>
   </div>
 </div>
@@ -28,7 +28,7 @@ new Chart(document.getElementById('execChart'), {
   type: 'bar',
   data: {
     labels: ["Method & File Completeness", "Zero-Placeholder Integrity (No TODOs)", "Automated Unit Test Pass Rate (Pytest)", "Cost Efficiency Index (per Migration)"],
-    datasets: [{"label": "128K Harness (OpenAI GPT-6 Astra)", "data": [91.7, 75.0, 50.0, 17.7], "backgroundColor": "#f97316", "borderRadius": 6}, {"label": "128K Harness (Anthropic Claude Fable)", "data": [100.0, 100.0, 50.0, 58.3], "backgroundColor": "#a855f7", "borderRadius": 6}, {"label": "Native 1M Long Decode (Gemini 4 Argon)", "data": [100.0, 100.0, 100.0, 100.0], "backgroundColor": "#10b981", "borderRadius": 6}]
+    datasets: [{"label": "128K Harness (OpenAI GPT-6 Astra)", "data": [91.7, 75.0, 50.0, 17.7], "backgroundColor": "#f97316", "borderRadius": 6}, {"label": "128K Harness (Anthropic Claude Sonnet 5.5)", "data": [100.0, 100.0, 50.0, 58.3], "backgroundColor": "#a855f7", "borderRadius": 6}, {"label": "Native 1M Long Decode (Gemini 4 Argon)", "data": [100.0, 100.0, 100.0, 100.0], "backgroundColor": "#10b981", "borderRadius": 6}]
   },
   options: {
     indexAxis: 'y',
